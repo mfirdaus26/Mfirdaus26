@@ -22,6 +22,29 @@ CREATE TABLE IF NOT EXISTS sessions (
   current_node_index INTEGER NOT NULL DEFAULT -1,
   status             TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed'))
 );
+
+CREATE TABLE IF NOT EXISTS messages (
+  id            TEXT PRIMARY KEY,
+  session_id    TEXT NOT NULL,
+  department_id TEXT NOT NULL,
+  sender        TEXT NOT NULL CHECK (sender IN ('learner', 'department')),
+  body          TEXT NOT NULL,
+  sim_min       INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_session_dept ON messages(session_id, department_id, created_at);
+
+CREATE TABLE IF NOT EXISTS disclosures (
+  id                    TEXT PRIMARY KEY,
+  session_id            TEXT NOT NULL,
+  department_id         TEXT NOT NULL,
+  item_id               TEXT NOT NULL,
+  triggering_message_id TEXT,
+  disclosed             INTEGER NOT NULL,
+  reason                TEXT NOT NULL,
+  adjudicated_at        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_disclosures_session_item ON disclosures(session_id, item_id);
 `;
 
 export function defaultDbPath(): string {

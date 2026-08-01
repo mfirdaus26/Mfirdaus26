@@ -4,6 +4,7 @@ import { loadScenario } from "@/lib/scenario-loader";
 import { getDb } from "@/lib/db";
 import { getSession, getSessionScenarioId } from "@/lib/session";
 import { AdvanceButton } from "@/components/AdvanceButton";
+import { CommsSection } from "@/components/CommsSection";
 
 export const dynamic = "force-dynamic";
 
@@ -111,6 +112,14 @@ export default async function SessionPage({
           ))}
         </ul>
       </section>
+
+      <CommsSection
+        sessionId={session.id}
+        departments={result.scenario.departments.map((d) => ({
+          id: d.department_id,
+          label: d.label,
+        }))}
+      />
     </div>
   );
 }

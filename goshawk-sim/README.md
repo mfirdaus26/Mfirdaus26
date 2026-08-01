@@ -30,8 +30,15 @@ Configured in exactly one place — [`src/lib/config.ts`](src/lib/config.ts):
 
 | Role | Purpose | Default |
 |---|---|---|
-| `departmentAgent` | Four persona-constrained department agents. Short outputs. | fast model |
-| `scorer` | Structured JSON scoring, deterministic (`temperature: 0`). | strong model |
+| `departmentAgent` | Four persona-constrained department agents. Short outputs. | `claude-haiku-4-5` |
+| `scorer` | Structured JSON judgment (disclosure adjudicator, Stage 4 rubric scorer). | `claude-opus-5` |
+
+The two roles take **different request shapes**, not just different model
+strings — Claude Opus 5 rejects `temperature`/`top_p`/`top_k` outright (400) and
+has no equivalent on Haiku 4.5, so `config.ts` keeps them as distinct types
+rather than one shared shape a caller could mix up. The adjudicator runs with
+`thinking: {type: "disabled"}` for speed, since it's called before every
+department reply.
 
 The Anthropic key is read server-side only and is never exposed to the client or
 via `NEXT_PUBLIC_*`.
@@ -57,7 +64,8 @@ rendered; load `SKH-ED-HLIP-999.broken` to see it refused with its failures.
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm run test:loader` | Loader contract tests (shells out to the real validator). |
 | `npm run test:session` | Session/clock contract tests. |
-| `npm test` | Both test suites. |
+| `npm run test:comms` | Disclosure-gating contract tests (fake LLM calls — see below). |
+| `npm test` | All test suites. |
 
 ---
 
@@ -115,6 +123,44 @@ The runtime renders **what the JSON says, and nothing more**:
   unconditionally so the clock/session/persistence primitives could be proven
   end to end first.
 
+## Department agents and comms (Stage 2)
+
+Four pieces, each a separate module:
+
+- [`src/lib/department-agent.ts`](src/lib/department-agent.ts) — the agent.
+  Its context is deliberately narrow: only its own `persona`, `role_summary`,
+  `constraints`, and `escalation_targets` (resolved to labels, not content —
+  it can say *who* to ask, never *what* they hold), plus whatever
+  `information_items` have already been adjudicated **disclosed** for this
+  session. It never sees another department's items, the rubric, expected
+  actions, or the scenario timeline. Replies after a delay sampled from
+  `response_latency_sec`.
+- [`src/lib/adjudicator.ts`](src/lib/adjudicator.ts) — the disclosure
+  adjudicator, a **separate model call** from the agent. Input is the
+  learner's message plus one item's plain-language `disclosure_condition` —
+  never the item's confidential `content`, so it cannot leak what it never
+  saw. Output is `{disclosed, reason}`. Fails closed: if its JSON can't be
+  parsed even after one retry, the item is treated as not disclosed.
+- [`src/lib/comms.ts`](src/lib/comms.ts) — orchestration. Enforces the order
+  that makes the design work: adjudicate this department's *undisclosed*
+  items → log every adjudication (disclosed or not, with a timestamp) → only
+  then build the agent's context from what's now disclosed → generate the
+  reply. That ordering is what lets a just-disclosed item appear in the
+  *same* reply, and it's why adjudication is never skipped for an
+  already-disclosed item (only genuinely undisclosed ones are re-checked).
+- API: `POST /api/session/:id/message`, `GET /api/session/:id/messages`,
+  `GET /api/session/:id/disclosures` (the audit trace, also rendered live on
+  the session page as the "Disclosure log").
+
+**Proof without a live key.** This environment has no `ANTHROPIC_API_KEY`.
+`npm run test:comms` proves the control flow the code is responsible for —
+gating, logging, fail-closed parsing, cross-item and cross-department
+isolation — using an injected fake `createMessage` (see `CreateMessageFn` in
+`src/lib/anthropic.ts`) in place of the real API call. It does **not** prove
+real-model judgment quality (whether Claude correctly reads an imprecise
+trainee phrasing against a `disclosure_condition`); that needs your own key
+and live testing. Set `ANTHROPIC_API_KEY` in `.env.local` to try it for real.
+
 ## Design constraints honoured (from `goshawk-core/README.md`)
 
 1. **No multiple choice, ever.** `interaction_mode` is `free_text_rationale`.
@@ -133,8 +179,8 @@ The runtime renders **what the JSON says, and nothing more**:
 Built one stage at a time, each with its own definition-of-done:
 
 - **Stage 0 — Scaffold and loader.** ✅
-- **Stage 1 — Session and clock.** ✅ (this commit)
-- Stage 2 — Department agents and comms
+- **Stage 1 — Session and clock.** ✅
+- **Stage 2 — Department agents and comms.** ✅ (this commit)
 - Stage 3 — Decision points
 - Stage 4 — Scorer
 - Stage 5 — AAR sheet
