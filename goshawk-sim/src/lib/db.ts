@@ -1,0 +1,56 @@
+/**
+ * Local SQLite persistence.
+ *
+ * NON-NEGOTIABLE (README rule 6): local SQLite only, never a cloud database.
+ * SKH-ED-HLIP-001 is contains_operational_detail and must not leave the SKH
+ * network — this file must never be pointed at anything but a local path.
+ *
+ * Server-only. The db handle is cached on globalThis so Next.js dev-mode
+ * module reloads don't leak file handles or reset WAL state.
+ */
+import Database from "better-sqlite3";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { SIM_ROOT } from "./paths";
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS sessions (
+  id                 TEXT PRIMARY KEY,
+  scenario_id        TEXT NOT NULL,
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL,
+  current_node_index INTEGER NOT NULL DEFAULT -1,
+  status             TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed'))
+);
+`;
+
+export function defaultDbPath(): string {
+  return (
+    process.env.GOSHAWK_DB_PATH || resolve(SIM_ROOT, "data", "goshawk-sim.sqlite")
+  );
+}
+
+/** Open (and migrate) a database at an explicit path. Pure — no caching. */
+export function openDatabase(path: string): Database.Database {
+  if (path !== ":memory:") {
+    const dir = dirname(path);
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  }
+  const db = new Database(path);
+  db.pragma("journal_mode = WAL");
+  db.exec(SCHEMA);
+  return db;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __goshawkDb: Database.Database | undefined;
+}
+
+/** HMR-safe singleton for the default (env-configured) database path. */
+export function getDb(): Database.Database {
+  if (!globalThis.__goshawkDb) {
+    globalThis.__goshawkDb = openDatabase(defaultDbPath());
+  }
+  return globalThis.__goshawkDb;
+}

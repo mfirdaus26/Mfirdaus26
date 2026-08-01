@@ -3,6 +3,7 @@ import { loadScenario } from "@/lib/scenario-loader";
 import { ValidationReport } from "@/components/ValidationReport";
 import { ClinicalContext } from "@/components/ClinicalContext";
 import { InstitutionState } from "@/components/InstitutionState";
+import { StartSessionButton } from "@/components/StartSessionButton";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,7 @@ export default async function ScenarioPage({
               {result.scenario.title}
             </p>
           )}
+          <StartSessionButton scenarioId={scenarioId} />
           <ClinicalContext scenario={result.scenario} />
           <InstitutionState scenario={result.scenario} />
 

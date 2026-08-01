@@ -56,6 +56,8 @@ rendered; load `SKH-ED-HLIP-999.broken` to see it refused with its failures.
 | `npm run build` | Regenerate types, production build. |
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm run test:loader` | Loader contract tests (shells out to the real validator). |
+| `npm run test:session` | Session/clock contract tests. |
+| `npm test` | Both test suites. |
 
 ---
 
@@ -87,6 +89,32 @@ The runtime renders **what the JSON says, and nothing more**:
   displayed (from Stage 5) they carry the qualifier
   *"placeholder — pending NCID v2026-1 mapping"*.
 
+## Session and clock (Stage 1)
+
+[`src/lib/session.ts`](src/lib/session.ts) is the session state machine;
+[`src/lib/db.ts`](src/lib/db.ts) is its local SQLite persistence.
+
+- A session is identified only by an anonymous `crypto.randomUUID()` — no
+  auth, name, or email (README rule 5).
+- `POST /api/session` creates a session against a scenario (refused unless the
+  loader returns `ACCEPTED`). `POST /api/session/:id/advance` moves the sim
+  clock to the next timeline node; `GET /api/session/:id` re-derives current
+  state. `/session/:id` is the learner-facing page.
+- The sim clock is the scenario's own timeline: advancing adopts the next
+  node's `t_min` as `current_sim_min`. That value gates
+  `information_items[].available_from_min` — proven directly by
+  `npm run test:session`, which asserts `INFO-004` (`available_from_min: 12`)
+  is absent through T+8 and present from T+15.
+- Attempting to advance past the `resolution` node fails (409), it does not
+  silently no-op.
+- State is local SQLite (`better-sqlite3`, WAL mode) — proven to survive a
+  full server-process restart, not just a page refresh.
+- Decision-node gating (blocking `advance` on a `decision` node until a
+  free-text response is submitted) is deliberately deferred to Stage 3, which
+  owns response capture; this stage advances through every node type
+  unconditionally so the clock/session/persistence primitives could be proven
+  end to end first.
+
 ## Design constraints honoured (from `goshawk-core/README.md`)
 
 1. **No multiple choice, ever.** `interaction_mode` is `free_text_rationale`.
@@ -104,8 +132,8 @@ The runtime renders **what the JSON says, and nothing more**:
 
 Built one stage at a time, each with its own definition-of-done:
 
-- **Stage 0 — Scaffold and loader.** ✅ (this commit)
-- Stage 1 — Session and clock
+- **Stage 0 — Scaffold and loader.** ✅
+- **Stage 1 — Session and clock.** ✅ (this commit)
 - Stage 2 — Department agents and comms
 - Stage 3 — Decision points
 - Stage 4 — Scorer

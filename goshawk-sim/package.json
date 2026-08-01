@@ -12,7 +12,9 @@
     "start": "NEXT_TELEMETRY_DISABLED=1 next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:loader": "node --import tsx --test tests/loader.test.ts"
+    "test:loader": "node --import tsx --test tests/loader.test.ts",
+    "test:session": "node --import tsx --test tests/session.test.ts",
+    "test": "npm run test:loader && npm run test:session"
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
