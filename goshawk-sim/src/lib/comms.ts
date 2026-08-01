@@ -250,6 +250,43 @@ export function getMessages(
   }));
 }
 
+export interface AllMessagesView extends MessageView {
+  departmentId: string;
+}
+
+/**
+ * Every message across every department for a session, chronologically —
+ * used to build "the interaction transcript for that decision point" the
+ * scorer is given: everything the learner exchanged in comms up to the
+ * moment they submitted a decision point's response.
+ */
+export function getAllMessages(
+  sessionId: string,
+  db: Database.Database = getDb()
+): AllMessagesView[] {
+  const rows = db
+    .prepare(
+      `SELECT id, department_id, sender, body, sim_min, created_at FROM messages
+       WHERE session_id = ? ORDER BY created_at ASC`
+    )
+    .all(sessionId) as {
+    id: string;
+    department_id: string;
+    sender: "learner" | "department";
+    body: string;
+    sim_min: number;
+    created_at: number;
+  }[];
+  return rows.map((r) => ({
+    id: r.id,
+    departmentId: r.department_id,
+    sender: r.sender,
+    body: r.body,
+    simMin: r.sim_min,
+    createdAt: r.created_at,
+  }));
+}
+
 export interface DisclosureLogView extends DisclosureLogEntry {
   departmentId: string;
 }

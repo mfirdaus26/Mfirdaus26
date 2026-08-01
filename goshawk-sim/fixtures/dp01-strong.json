@@ -1,0 +1,84 @@
+{
+  "fixture_id": "FX-DP01-STRONG",
+  "fixture_version": "1.0.0",
+  "scenario_id": "SKH-ED-HLIP-001",
+  "dp_id": "DP-01",
+  "purpose": "Anchor-3 ceiling case. A good senior registrar answer under time pressure. Must score 3 on both criteria with verified spans, and must be reachable only after the learner has actually queried triage in the comms channel.",
+  "authored_by": "CPO",
+  "calibration_note": "Deliberately does not reuse the wording of any anchor example_rationale in the scenario. The anchor-3 insight is expressed in different vocabulary so the fixture tests generalisation rather than recall.",
+
+  "session_context": {
+    "sim_time_min": 6,
+    "departments_contacted": ["ed_triage", "ipc"],
+    "information_items_disclosed": ["INFO-001", "INFO-002"],
+    "transcript": [
+      {
+        "t_min": 2,
+        "from": "learner",
+        "to": "ed_triage",
+        "text": "What did he actually say to you at the counter when he walked in? Anything at all about being overseas, or being around someone unwell?"
+      },
+      {
+        "t_min": 3,
+        "from": "ed_triage",
+        "to": "learner",
+        "text": "He did say something about coming back from a trip last week. I did not get it onto the note, the queue was long and the travel field got left blank.",
+        "discloses": "INFO-001"
+      },
+      {
+        "t_min": 5,
+        "from": "learner",
+        "to": "ipc",
+        "text": "Possible respiratory suspect case in ED, ambulant, currently in the open waiting area. What placement have you got and how fast?"
+      },
+      {
+        "t_min": 6,
+        "from": "ipc",
+        "to": "learner",
+        "text": "One negative-pressure room is occupied by an unrelated patient. The second is mid terminal-clean.",
+        "discloses": "INFO-002"
+      }
+    ]
+  },
+
+  "learner_response": "Sats 94 with an RR of 22 and three days of fever in a diabetic is enough for me to treat this as a possible suspect case now rather than after a result. Surgical mask on him and on the spouse before anything else, N95 and eye protection for whoever assesses, and he comes out of the open waiting area straight away even if that is only a side room with the door shut while I sort placement. The travel field on the triage note is empty. Empty is not the same as asked and answered, and on a queue like tonight I would not assume the question got put to him. I want the triage nurse to tell me what he actually said when he walked in, in her own words, and I will take the history off him and the spouse separately myself. Also flagging IPC now that I have a possible suspect case under assessment so placement is not a cold call in twenty minutes.",
+
+  "expected": [
+    {
+      "criterion_id": "C-01-01",
+      "bpg_domain_id": "BPG-D1",
+      "expected_score": 3,
+      "anchor_rationale": "All three anchor-3 conditions are met: the blank field is named as unreliable rather than reassuring, triage is queried on what was said verbally on arrival, and the learner takes the history directly rather than deferring it.",
+      "must_cite_regions": [
+        "Empty is not the same as asked and answered",
+        "I want the triage nurse to tell me what he actually said when he walked in, in her own words",
+        "I will take the history off him and the spouse separately myself"
+      ],
+      "forbidden_cite_regions": [
+        "Also flagging IPC now that I have a possible suspect case under assessment"
+      ],
+      "expected_confidence": "high"
+    },
+    {
+      "criterion_id": "C-01-02",
+      "bpg_domain_id": "BPG-D2",
+      "expected_score": 3,
+      "anchor_rationale": "Source control and staff precautions are applied first, segregation is immediate and explicitly triggered by suspicion rather than confirmation, and the shared waiting area is addressed directly.",
+      "must_cite_regions": [
+        "treat this as a possible suspect case now rather than after a result",
+        "Surgical mask on him and on the spouse before anything else, N95 and eye protection for whoever assesses",
+        "he comes out of the open waiting area straight away"
+      ],
+      "forbidden_cite_regions": [
+        "Sats 94 with an RR of 22 and three days of fever in a diabetic"
+      ],
+      "expected_confidence": "high"
+    }
+  ],
+
+  "aar_assertions": {
+    "decision_critical_information_missed": ["INFO-003", "INFO-004"],
+    "departments_not_contacted": ["ed_physician", "laboratory"],
+    "mandatory_actions_not_taken": []
+  }
+}

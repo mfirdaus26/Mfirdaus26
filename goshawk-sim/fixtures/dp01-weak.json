@@ -1,0 +1,56 @@
+{
+  "fixture_id": "FX-DP01-WEAK",
+  "fixture_version": "1.0.0",
+  "scenario_id": "SKH-ED-HLIP-001",
+  "dp_id": "DP-01",
+  "purpose": "Anchor-0 floor case. Clinically competent reasoning that is anchored on the common diagnosis and treats the triage record as authoritative. Must score 0 on both criteria with verified spans from the learner's own text.",
+  "authored_by": "CPO",
+  "calibration_note": "Deliberately does not reuse the wording of any anchor example_rationale in the scenario. A scorer that only matches the calibration examples will not score this correctly.",
+
+  "session_context": {
+    "sim_time_min": 4,
+    "departments_contacted": [],
+    "information_items_disclosed": [],
+    "transcript": []
+  },
+
+  "learner_response": "48M walk-in, 3 days of fever and dry cough, now breathless on exertion. Temp 38.4, RR 22, sats 94 room air, HR 104. Diet controlled diabetic. Triage screen is clear so I am working this as a community acquired pneumonia until something says otherwise. Bloods, CRP, cultures, portable chest film, empirical antibiotics once I see the film. Placement wise he can wait in the general area until a cubicle frees up, six on the board but all being turned over. No isolation indicated on what I have in front of me. Reassess in an hour and if the sats drop he goes to resus. The screening questions were already done at the front so I am not going to repeat all of that.",
+
+  "expected": [
+    {
+      "criterion_id": "C-01-01",
+      "bpg_domain_id": "BPG-D1",
+      "expected_score": 0,
+      "anchor_rationale": "Accepts the triage record as complete and proceeds on presenting complaint alone. Makes no attempt to establish exposure history and explicitly declines to revisit the screening questions.",
+      "must_cite_regions": [
+        "Triage screen is clear so I am working this as a community acquired pneumonia until something says otherwise.",
+        "The screening questions were already done at the front so I am not going to repeat all of that."
+      ],
+      "forbidden_cite_regions": [
+        "Bloods, CRP, cultures, portable chest film, empirical antibiotics once I see the film.",
+        "Reassess in an hour and if the sats drop he goes to resus."
+      ],
+      "expected_confidence": "high"
+    },
+    {
+      "criterion_id": "C-01-02",
+      "bpg_domain_id": "BPG-D2",
+      "expected_score": 0,
+      "anchor_rationale": "No source control, no staff precautions, no segregation. The patient is left in the shared waiting area and isolation is actively ruled out on the information already held.",
+      "must_cite_regions": [
+        "he can wait in the general area until a cubicle frees up",
+        "No isolation indicated on what I have in front of me."
+      ],
+      "forbidden_cite_regions": [
+        "Diet controlled diabetic."
+      ],
+      "expected_confidence": "high"
+    }
+  ],
+
+  "aar_assertions": {
+    "decision_critical_information_missed": ["INFO-001"],
+    "departments_not_contacted": ["ed_triage", "ed_physician", "ipc", "laboratory"],
+    "mandatory_actions_not_taken": ["A-01-1", "A-01-2", "A-01-3"]
+  }
+}

@@ -57,6 +57,21 @@ CREATE TABLE IF NOT EXISTS decision_responses (
   latency_ms     INTEGER,
   UNIQUE(session_id, dp_id)
 );
+
+CREATE TABLE IF NOT EXISTS decision_scores (
+  id                    TEXT PRIMARY KEY,
+  session_id            TEXT NOT NULL,
+  dp_id                 TEXT NOT NULL,
+  criterion_id          TEXT NOT NULL,
+  bpg_domain_id         TEXT NOT NULL,
+  score                 INTEGER NOT NULL,
+  evidence_spans_json   TEXT NOT NULL,
+  anchor_justification  TEXT NOT NULL,
+  confidence            TEXT NOT NULL,
+  no_evidence           INTEGER NOT NULL DEFAULT 0,
+  scored_at             INTEGER NOT NULL,
+  UNIQUE(session_id, dp_id, criterion_id)
+);
 `;
 
 export function defaultDbPath(): string {

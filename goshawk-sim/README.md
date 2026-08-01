@@ -66,6 +66,7 @@ rendered; load `SKH-ED-HLIP-999.broken` to see it refused with its failures.
 | `npm run test:session` | Session/clock contract tests. |
 | `npm run test:comms` | Disclosure-gating contract tests (fake LLM calls — see below). |
 | `npm run test:decision` | Decision-point capture/lock/gating contract tests. |
+| `npm run test:scorer` | Rubric scorer contract tests (span verification, retry, fail-closed — see below). |
 | `npm test` | All test suites. |
 
 ---
@@ -193,6 +194,62 @@ constant `interaction_mode: free_text_rationale`.
   restarting the server mid-scenario and reading the responses back from
   SQLite directly.
 
+## Scorer (Stage 4)
+
+[`src/lib/scorer.ts`](src/lib/scorer.ts) scores each `rubric_criteria` entry
+for a submitted decision point; [`src/lib/scores.ts`](src/lib/scores.ts)
+persists the results to the `decision_scores` table.
+
+- One model call per criterion, given the criterion's declared anchors, the
+  decision point's prompt, the accumulated comms transcript (from
+  `getAllMessages` in `src/lib/comms.ts`, chronological across every
+  department), and the learner's own response text. The model must return
+  `evidence_spans` **quoted verbatim** from the learner's response, never
+  paraphrased.
+- **Evidence is verified programmatically, not trusted.** Every returned span
+  is checked as an exact substring of the learner's own response text
+  (`spansVerify`), and every returned score is checked against the
+  criterion's own declared anchor levels (`scoreIsDeclaredAnchor`) — a model
+  cannot invent an intermediate score (e.g. `2.5`) that isn't one of the
+  rubric's own anchors.
+- **Retry once, then fail closed.** If either check fails, the scorer retries
+  exactly once with a targeted correction describing what was wrong. If the
+  retry also fails, the criterion is recorded as `score: 0` with
+  `evidenceSpans: []` and `noEvidence: true` — an unverified span is never
+  displayed, matching the schema's `evidence_requirement: cite_learner_span`.
+- `POST /api/session/:id/decision/submit` calls the scorer immediately after
+  `submitDecisionResponse` locks the response, and persists via
+  `persistScores`. **Scoring runs after the response is already safely
+  locked in**, so a scoring failure (e.g. no `ANTHROPIC_API_KEY`) is caught
+  and reported as `scoringError` on an otherwise-`ok: true, 200` response —
+  it never turns into a 500 that would misleadingly look like the submission
+  itself failed. Proven live: with no API key set, submitting a response
+  against a running server returns `200 {ok:true, decision:{...}, scores:
+  null, scoringError:"..."}`, the response is confirmed persisted in SQLite,
+  and a second submission attempt is still correctly refused with 409.
+
+**Fixtures.** [`fixtures/dp01-weak.json`](fixtures/dp01-weak.json) and
+[`fixtures/dp01-strong.json`](fixtures/dp01-strong.json) are hand-authored,
+CPO-owned calibration cases for DP-01 / C-01-01 — a deliberately weak
+response (treats the triage screen as authoritative, doesn't re-screen)
+expected to score `0`, and a strong response expected to score `3` — each
+with the exact substrings (`must_cite_regions`) the score must be
+justifiable from. [`fixtures/verify_fixtures.py`](fixtures/verify_fixtures.py)
+checks both fixtures are internally consistent with the scenario's own
+rubric before they're trusted as test oracles.
+
+**Proof without a live key.** `npm run test:scorer` feeds the fixtures'
+own gold `must_cite_regions` back through an injected fake `createMessage`,
+proving the verification/retry/fail-closed machinery end to end: the weak
+fixture scores `0` on C-01-01 with a verified span, the strong fixture
+scores `3` with a verified span, a span that isn't an exact substring is
+rejected and fails closed after a failed retry, a bad first attempt that
+corrects itself on retry is accepted, and a score outside the declared
+anchors is rejected exactly like a bad span. This does **not** prove a real
+Claude call would independently arrive at these spans and scores from the
+fixtures' `learner_response` text on its own — that's real-model judgment
+quality and needs your own live key.
+
 ## Design constraints honoured (from `goshawk-core/README.md`)
 
 1. **No multiple choice, ever.** `interaction_mode` is `free_text_rationale`.
@@ -213,8 +270,8 @@ Built one stage at a time, each with its own definition-of-done:
 - **Stage 0 — Scaffold and loader.** ✅
 - **Stage 1 — Session and clock.** ✅
 - **Stage 2 — Department agents and comms.** ✅
-- **Stage 3 — Decision points.** ✅ (this commit)
-- Stage 4 — Scorer
+- **Stage 3 — Decision points.** ✅
+- **Stage 4 — Scorer.** ✅ (this commit)
 - Stage 5 — AAR sheet
 
 ---
