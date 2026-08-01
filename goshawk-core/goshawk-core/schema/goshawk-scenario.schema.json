@@ -1,0 +1,446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skh.com.sg/goshawk/schema/goshawk-scenario.schema.json",
+  "title": "GOSHAWK Scenario Specification",
+  "description": "Machine-readable specification for an outbreak-readiness rehearsal scenario. Every doctrinal assertion carries a source_ref so that scenario content can be traced to a controlled document version, and so that drift between the scenario and the live SOP is detectable. This schema is the generation target for the automated scenario-writing work (WS1) and the input to the automated verification pipeline (WS2).",
+  "type": "object",
+  "required": [
+    "spec_version", "scenario_id", "provenance", "clinical_context",
+    "institution_state", "departments", "information_items",
+    "timeline", "decision_points", "bpg_coverage", "sme_review"
+  ],
+  "additionalProperties": false,
+
+  "properties": {
+
+    "spec_version": {
+      "description": "Version of THIS schema the scenario was authored against.",
+      "const": "0.1.0"
+    },
+
+    "scenario_id": {
+      "type": "string",
+      "pattern": "^[A-Z]{2,6}-[A-Z]{2,6}-[A-Z0-9]{2,8}-[0-9]{3}$",
+      "description": "e.g. SKH-ED-HLIP-001"
+    },
+
+    "title": { "type": "string", "minLength": 5 },
+
+    "provenance": {
+      "type": "object",
+      "required": ["authored_by", "authored_on", "authoring_mode", "source_documents", "data_classification"],
+      "additionalProperties": false,
+      "properties": {
+        "authored_by": { "type": "string" },
+        "authored_on": { "type": "string", "format": "date" },
+        "authoring_mode": {
+          "enum": ["human", "generated", "generated_human_revised"],
+          "description": "Set to 'generated' by WS1. Verification (WS2) and SME review requirements differ by mode."
+        },
+        "generator_model": { "type": ["string", "null"] },
+        "source_documents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["doc_id", "version", "controlled"],
+            "additionalProperties": false,
+            "properties": {
+              "doc_id": { "type": "string" },
+              "version": { "type": "string" },
+              "controlled": { "type": "boolean" },
+              "owner": { "type": "string" }
+            }
+          }
+        },
+        "data_classification": {
+          "enum": ["synthetic_only", "contains_operational_detail", "restricted"],
+          "description": "synthetic_only = no real patient or staff data AND no restricted protocol content. Only synthetic_only scenarios may be deployed outside the SKH network."
+        }
+      }
+    },
+
+    "clinical_context": {
+      "type": "object",
+      "required": ["pathway", "pathogen_profile", "index_patient"],
+      "additionalProperties": false,
+      "properties": {
+        "pathway": {
+          "type": "object",
+          "required": ["name", "source_ref"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "source_ref": { "$ref": "#/$defs/source_ref" }
+          }
+        },
+        "pathogen_profile": {
+          "type": "object",
+          "required": ["designation", "transmission_mode", "incubation_days_min", "incubation_days_max"],
+          "additionalProperties": false,
+          "properties": {
+            "designation": { "type": "string" },
+            "transmission_mode": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "enum": ["droplet", "airborne", "contact", "faecal_oral", "vector", "bloodborne"] }
+            },
+            "incubation_days_min": { "type": "number", "minimum": 0 },
+            "incubation_days_max": { "type": "number", "minimum": 0 },
+            "r0_estimate": { "type": ["number", "null"] },
+            "case_fatality_pct": { "type": ["number", "null"] },
+            "sme_validated": { "type": "boolean", "default": false }
+          }
+        },
+        "index_patient": {
+          "type": "object",
+          "required": ["age_band", "sex", "presentation", "exposure", "vitals_t0"],
+          "additionalProperties": false,
+          "properties": {
+            "age_band": { "type": "string" },
+            "sex": { "enum": ["M", "F"] },
+            "presentation": { "type": "string" },
+            "presenting_complaint": { "type": "string" },
+            "comorbidities": { "type": "array", "items": { "type": "string" } },
+            "exposure": {
+              "type": "object",
+              "required": ["exposure_day_offset", "symptom_onset_day_offset", "description"],
+              "additionalProperties": false,
+              "properties": {
+                "exposure_day_offset": {
+                  "type": "number",
+                  "description": "Days before T0. Negative or zero. Used for incubation coherence check."
+                },
+                "symptom_onset_day_offset": { "type": "number" },
+                "description": { "type": "string" },
+                "disclosed_at_triage": {
+                  "type": "boolean",
+                  "description": "If false, exposure history is held privately by a department and must be elicited."
+                }
+              }
+            },
+            "vitals_t0": { "$ref": "#/$defs/vitals" }
+          }
+        }
+      }
+    },
+
+    "institution_state": {
+      "type": "object",
+      "required": ["resources"],
+      "additionalProperties": false,
+      "properties": {
+        "dorscon_level": { "type": ["string", "null"] },
+        "eppf_tier": { "type": ["string", "null"] },
+        "resources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["resource_id", "label", "capacity", "available_at_t0", "unit"],
+            "additionalProperties": false,
+            "properties": {
+              "resource_id": { "type": "string" },
+              "label": { "type": "string" },
+              "capacity": { "type": "integer", "minimum": 0 },
+              "available_at_t0": { "type": "integer", "minimum": 0 },
+              "unit": { "type": "string" },
+              "held_by": { "type": "string", "description": "department_id that knows the true availability" }
+            }
+          }
+        }
+      }
+    },
+
+    "departments": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Each department is instantiated as an independent agent holding only its own information. Information asymmetry is a design requirement, not an implementation detail.",
+      "items": {
+        "type": "object",
+        "required": ["department_id", "label", "role_summary", "persona", "response_latency_sec", "constraints"],
+        "additionalProperties": false,
+        "properties": {
+          "department_id": { "type": "string", "pattern": "^[a-z_]{2,24}$" },
+          "label": { "type": "string" },
+          "role_summary": { "type": "string" },
+          "persona": {
+            "type": "string",
+            "description": "Behavioural brief for the agent. Must not contain information the department would not hold."
+          },
+          "response_latency_sec": {
+            "type": "object",
+            "required": ["min", "max"],
+            "additionalProperties": false,
+            "properties": {
+              "min": { "type": "integer", "minimum": 0 },
+              "max": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "constraints": { "type": "array", "items": { "type": "string" } },
+          "escalation_targets": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "department_id or external_authority_id this department may escalate to."
+          },
+          "volunteers_information": {
+            "type": "boolean",
+            "default": false,
+            "description": "If false, the department answers only what it is asked. Default false is deliberate."
+          }
+        }
+      }
+    },
+
+    "external_authorities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["authority_id", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "authority_id": { "type": "string" },
+          "label": { "type": "string" },
+          "notification_window_min": { "type": ["integer", "null"] },
+          "source_ref": { "$ref": "#/$defs/source_ref" }
+        }
+      }
+    },
+
+    "information_items": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Discrete facts held privately by departments. The trainee must elicit them. This array is what makes information asymmetry testable.",
+      "items": {
+        "type": "object",
+        "required": ["item_id", "held_by", "content", "decision_critical", "disclosure_condition"],
+        "additionalProperties": false,
+        "properties": {
+          "item_id": { "type": "string", "pattern": "^INFO-[0-9]{3}$" },
+          "held_by": { "type": "string", "description": "department_id" },
+          "content": { "type": "string" },
+          "decision_critical": {
+            "type": "boolean",
+            "description": "If true, at least one decision point cannot be answered correctly without it."
+          },
+          "disclosure_condition": {
+            "type": "string",
+            "description": "Plain-language description of what the trainee must ask to obtain this."
+          },
+          "available_from_min": { "type": "integer", "minimum": 0, "default": 0 }
+        }
+      }
+    },
+
+    "timeline": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered scenario nodes. Times are minutes from T0 and must be non-decreasing.",
+      "items": {
+        "type": "object",
+        "required": ["node_id", "t_min", "type", "narrative"],
+        "additionalProperties": false,
+        "properties": {
+          "node_id": { "type": "string", "pattern": "^N[0-9]{2}$" },
+          "t_min": { "type": "integer", "minimum": 0 },
+          "type": { "enum": ["scene", "inject", "decision", "resolution"] },
+          "narrative": { "type": "string" },
+          "decision_point_ref": { "type": ["string", "null"] },
+          "vitals": { "$ref": "#/$defs/vitals" },
+          "resource_delta": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["resource_id", "delta"],
+              "additionalProperties": false,
+              "properties": {
+                "resource_id": { "type": "string" },
+                "delta": { "type": "integer" }
+              }
+            }
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "null = time-triggered. Otherwise a decision_point_id + outcome key."
+          }
+        }
+      }
+    },
+
+    "decision_points": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "dp_id", "label", "prompt", "interaction_mode",
+          "expected_actions", "rubric_criteria", "required_information", "sme_signoff"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "dp_id": { "type": "string", "pattern": "^DP-[0-9]{2}$" },
+          "label": { "type": "string" },
+          "prompt": { "type": "string" },
+          "interaction_mode": {
+            "const": "free_text_rationale",
+            "description": "Locked. Multiple-choice interaction is out of scope by design — the training object is reasoning, not recognition."
+          },
+          "time_limit_sec": { "type": ["integer", "null"] },
+          "expected_actions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["action_id", "description", "criticality", "source_ref"],
+              "additionalProperties": false,
+              "properties": {
+                "action_id": { "type": "string" },
+                "description": { "type": "string" },
+                "criticality": { "enum": ["mandatory", "expected", "desirable"] },
+                "source_ref": { "$ref": "#/$defs/source_ref" },
+                "escalation_target": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "required_information": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^INFO-[0-9]{3}$" },
+            "description": "information_item ids that must be elicited to answer this correctly."
+          },
+          "rubric_criteria": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/rubric_criterion" }
+          },
+          "sme_signoff": { "$ref": "#/$defs/sme_signoff" }
+        }
+      }
+    },
+
+    "bpg_coverage": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Declared BPG evaluation domains this scenario exercises. Must equal the union of domains across all rubric criteria — checked by the validator.",
+      "items": { "$ref": "#/$defs/bpg_domain" }
+    },
+
+    "sme_review": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["draft", "in_review", "approved", "rejected"] },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "domain"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "domain": { "enum": ["infectious_disease", "ipc", "emergency_medicine", "laboratory", "operations", "cpo"] },
+              "reviewed_on": { "type": ["string", "null"], "format": "date" },
+              "outcome": { "enum": ["approved", "changes_requested", "pending"] },
+              "notes": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+
+  "$defs": {
+
+    "source_ref": {
+      "type": "object",
+      "required": ["doc_id", "clause"],
+      "additionalProperties": false,
+      "description": "Traceability to a controlled document. clause may be 'TBC' during authoring but the field is mandatory — this is what makes SOP version drift detectable.",
+      "properties": {
+        "doc_id": { "type": "string" },
+        "clause": { "type": "string" },
+        "verbatim_quote": {
+          "type": ["string", "null"],
+          "maxLength": 200,
+          "description": "Optional short excerpt for SME review. Omit for restricted documents."
+        }
+      }
+    },
+
+    "vitals": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "temp_c": { "type": "number" },
+        "hr_bpm": { "type": "integer" },
+        "rr_bpm": { "type": "integer" },
+        "spo2_pct": { "type": "integer" },
+        "bp_systolic": { "type": "integer" },
+        "bp_diastolic": { "type": "integer" }
+      }
+    },
+
+    "bpg_domain": {
+      "type": "object",
+      "required": ["domain_id", "label", "source_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "domain_id": { "type": "string", "pattern": "^BPG-[A-Z0-9]{1,6}$" },
+        "label": { "type": "string" },
+        "source_ref": { "$ref": "#/$defs/source_ref" }
+      }
+    },
+
+    "rubric_criterion": {
+      "type": "object",
+      "required": ["criterion_id", "bpg_domain_id", "descriptor", "anchors", "evidence_requirement", "source_ref"],
+      "additionalProperties": false,
+      "description": "A single scored criterion. Anchors are behavioural, not adjectival — this is what makes automated scoring reproducible and what human markers calibrate against.",
+      "properties": {
+        "criterion_id": { "type": "string", "pattern": "^C-[0-9]{2}-[0-9]{2}$" },
+        "bpg_domain_id": { "type": "string", "pattern": "^BPG-[A-Z0-9]{1,6}$" },
+        "descriptor": { "type": "string" },
+        "weight": { "type": "number", "minimum": 0, "default": 1 },
+        "anchors": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 5,
+          "description": "Score levels with explicit behavioural descriptions. Minimum three levels; fewer produces compressed score distributions and unreliable automated marking.",
+          "items": {
+            "type": "object",
+            "required": ["score", "descriptor"],
+            "additionalProperties": false,
+            "properties": {
+              "score": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "descriptor": { "type": "string", "minLength": 15 },
+              "example_rationale": {
+                "type": ["string", "null"],
+                "description": "Optional worked example at this level. Used as a calibration anchor for human and automated markers."
+              }
+            }
+          }
+        },
+        "evidence_requirement": {
+          "const": "cite_learner_span",
+          "description": "Locked. Every awarded score must quote the span of the trainee's own rationale that justified it. Scores without a citable span are invalid."
+        },
+        "source_ref": { "$ref": "#/$defs/source_ref" }
+      }
+    },
+
+    "sme_signoff": {
+      "type": "object",
+      "required": ["required_domains", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "required_domains": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["infectious_disease", "ipc", "emergency_medicine", "laboratory", "operations", "cpo"] }
+        },
+        "status": { "enum": ["unsigned", "partial", "signed"] },
+        "signed_by": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
