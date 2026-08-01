@@ -3,12 +3,22 @@ import { loadScenario } from "@/lib/scenario-loader";
 import { getDb } from "@/lib/db";
 import {
   advanceSession,
+  getSession,
   getSessionScenarioId,
   SessionCompletedError,
   SessionNotFoundError,
 } from "@/lib/session";
+import { hasSubmittedResponse } from "@/lib/decision";
 
-/** POST /api/session/:id/advance — move the sim clock to the next timeline node. */
+/**
+ * POST /api/session/:id/advance — move the sim clock to the next timeline node.
+ *
+ * Stage 3 gate: if the CURRENT node is a decision point, advancing is refused
+ * until a response has been submitted for it (see src/lib/decision.ts). This
+ * is enforced here rather than inside advanceSession() itself — Stage 1's
+ * state machine advances through every node type unconditionally; Stage 3
+ * layers the refusal on top by simply not calling it yet.
+ */
 export const dynamic = "force-dynamic";
 
 export async function POST(
@@ -35,6 +45,22 @@ export async function POST(
         validation: result.validation,
       },
       { status: 500 }
+    );
+  }
+
+  const current = getSession(id, result.scenario, db);
+  const pendingDpId = current?.currentNode?.decisionPointRef;
+  if (
+    current?.currentNode?.type === "decision" &&
+    pendingDpId &&
+    !hasSubmittedResponse(id, pendingDpId, db)
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        message: `submit a response to ${pendingDpId} before advancing`,
+      },
+      { status: 409 }
     );
   }
 

@@ -45,6 +45,18 @@ CREATE TABLE IF NOT EXISTS disclosures (
   adjudicated_at        INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_disclosures_session_item ON disclosures(session_id, item_id);
+
+CREATE TABLE IF NOT EXISTS decision_responses (
+  id             TEXT PRIMARY KEY,
+  session_id     TEXT NOT NULL,
+  dp_id          TEXT NOT NULL,
+  time_limit_sec INTEGER,
+  started_at     INTEGER NOT NULL,
+  submitted_at   INTEGER,
+  response_text  TEXT,
+  latency_ms     INTEGER,
+  UNIQUE(session_id, dp_id)
+);
 `;
 
 export function defaultDbPath(): string {

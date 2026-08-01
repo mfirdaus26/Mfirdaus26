@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { loadScenario } from "@/lib/scenario-loader";
 import { getDb } from "@/lib/db";
 import { getSession, getSessionScenarioId } from "@/lib/session";
+import { startDecisionPoint } from "@/lib/decision";
 import { AdvanceButton } from "@/components/AdvanceButton";
 import { CommsSection } from "@/components/CommsSection";
+import { DecisionPointPanel } from "@/components/DecisionPointPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +34,20 @@ export default async function SessionPage({
 
   const session = getSession(id, result.scenario, db);
   if (!session) notFound();
+
+  const dpId = session.currentNode?.decisionPointRef ?? null;
+  const isDecisionNode = Boolean(session.currentNode?.type === "decision" && dpId);
+  const decisionPoint = isDecisionNode
+    ? result.scenario.decision_points.find((dp) => dp.dp_id === dpId)
+    : undefined;
+  // Idempotent: safe to call on every page load, does not reset an
+  // already-started or already-submitted decision point.
+  const decisionState =
+    isDecisionNode && decisionPoint
+      ? startDecisionPoint(session.id, decisionPoint.dp_id, decisionPoint.time_limit_sec ?? null, db)
+      : null;
+  const advanceDisabled =
+    session.status === "completed" || (isDecisionNode && decisionState?.submittedAt == null);
 
   return (
     <div className="space-y-6">
@@ -82,12 +98,28 @@ export default async function SessionPage({
         )}
 
         <div className="mt-6">
-          <AdvanceButton
-            sessionId={session.id}
-            disabled={session.status === "completed"}
-          />
+          <AdvanceButton sessionId={session.id} disabled={advanceDisabled} />
+          {isDecisionNode && decisionState?.submittedAt == null && (
+            <p className="mt-2 text-xs text-slate-500">
+              Submit your response below to continue.
+            </p>
+          )}
         </div>
       </section>
+
+      {isDecisionNode && decisionPoint && decisionState && (
+        <DecisionPointPanel
+          sessionId={session.id}
+          dpId={decisionPoint.dp_id}
+          label={decisionPoint.label}
+          prompt={decisionPoint.prompt}
+          timeLimitSec={decisionPoint.time_limit_sec ?? null}
+          startedAt={decisionState.startedAt}
+          initialSubmittedAt={decisionState.submittedAt}
+          initialResponseText={decisionState.responseText}
+          initialLatencyMs={decisionState.latencyMs}
+        />
+      )}
 
       <section className="rounded-lg border border-slate-200 bg-white p-6">
         <h2 className="text-base font-semibold text-slate-900">

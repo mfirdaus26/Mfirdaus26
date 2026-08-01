@@ -65,6 +65,7 @@ rendered; load `SKH-ED-HLIP-999.broken` to see it refused with its failures.
 | `npm run test:loader` | Loader contract tests (shells out to the real validator). |
 | `npm run test:session` | Session/clock contract tests. |
 | `npm run test:comms` | Disclosure-gating contract tests (fake LLM calls — see below). |
+| `npm run test:decision` | Decision-point capture/lock/gating contract tests. |
 | `npm test` | All test suites. |
 
 ---
@@ -161,6 +162,37 @@ real-model judgment quality (whether Claude correctly reads an imprecise
 trainee phrasing against a `disclosure_condition`); that needs your own key
 and live testing. Set `ANTHROPIC_API_KEY` in `.env.local` to try it for real.
 
+## Decision points (Stage 3)
+
+[`src/lib/decision.ts`](src/lib/decision.ts) is free-text capture under
+`time_limit_sec`; [`DecisionPointPanel`](src/components/DecisionPointPanel.tsx)
+is the entire interaction surface — a countdown, a `<textarea>`, and a submit
+button. **No options are rendered anywhere, ever**, matching the schema
+constant `interaction_mode: free_text_rationale`.
+
+- Captured in two steps so the countdown has an authoritative start time:
+  `startDecisionPoint` (idempotent — safe on every page load, never resets an
+  in-progress or submitted clock) and `submitDecisionResponse`, which **locks**
+  the response — a second submission attempt is refused (409), not
+  overwritten. `POST /api/session/:id/decision/submit` derives the `dp_id`
+  from the session's current node server-side, never from the client, and
+  calls `startDecisionPoint` itself rather than assuming the page already did
+  — the route works for any client, not only one that rendered the page
+  first (this was caught by a live curl-only test that skipped the page).
+- If the countdown reaches zero, the client auto-submits the current draft
+  (or a fixed "time expired" marker if empty) — running out of time forces a
+  submission under pressure rather than silently blocking.
+- **`POST /api/session/:id/advance` now refuses to advance past a `decision`
+  node until its response is submitted** (409) — the gate flagged as deferred
+  in Stage 1 is now live, enforced at the route layer rather than inside
+  `advanceSession()` itself, which stays the pure, unconditional state machine
+  Stage 1 built and tested.
+- Proven by `npm run test:decision`: DP-01 → DP-02 → DP-03 run in sequence,
+  each blocking advance until submitted, all three responses (and their
+  latency) persisted — and independently confirmed live over HTTP, including
+  restarting the server mid-scenario and reading the responses back from
+  SQLite directly.
+
 ## Design constraints honoured (from `goshawk-core/README.md`)
 
 1. **No multiple choice, ever.** `interaction_mode` is `free_text_rationale`.
@@ -180,8 +212,8 @@ Built one stage at a time, each with its own definition-of-done:
 
 - **Stage 0 — Scaffold and loader.** ✅
 - **Stage 1 — Session and clock.** ✅
-- **Stage 2 — Department agents and comms.** ✅ (this commit)
-- Stage 3 — Decision points
+- **Stage 2 — Department agents and comms.** ✅
+- **Stage 3 — Decision points.** ✅ (this commit)
 - Stage 4 — Scorer
 - Stage 5 — AAR sheet
 
