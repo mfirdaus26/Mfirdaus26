@@ -67,6 +67,7 @@ rendered; load `SKH-ED-HLIP-999.broken` to see it refused with its failures.
 | `npm run test:comms` | Disclosure-gating contract tests (fake LLM calls — see below). |
 | `npm run test:decision` | Decision-point capture/lock/gating contract tests. |
 | `npm run test:scorer` | Rubric scorer contract tests (span verification, retry, fail-closed — see below). |
+| `npm run test:aar` | AAR aggregation contract tests (domain scores, latency, contacts, missed information). |
 | `npm test` | All test suites. |
 
 ---
@@ -250,6 +251,50 @@ Claude call would independently arrive at these spans and scores from the
 fixtures' `learner_response` text on its own — that's real-model judgment
 quality and needs your own live key.
 
+## AAR sheet (Stage 5)
+
+[`src/lib/aar.ts`](src/lib/aar.ts) is pure read-side aggregation — no new
+capture, just composition over what Stages 2–4 already persisted
+(`decision_scores`, `decision_responses`, `messages`, `disclosures`) into one
+view: `GET /api/session/:id/aar` (JSON) and the learner-facing
+`/session/:id/aar` page ([`AarSheet`](src/components/AarSheet.tsx)).
+
+- **BPG domain scores.** Every domain from `bpg_coverage` carries the
+  `BPG_PLACEHOLDER_QUALIFIER` string
+  (*"placeholder — pending NCID v2026-1 mapping"*) — the first stage that
+  renders BPG codes at all, per README rule 7. Each domain shows a weighted
+  score across the criteria scored so far; **a criterion the scorer hasn't
+  reached is rendered `not yet scored`, never silently as `0`** — a
+  distinction that matters given Stage 4's `scoringError` graceful-degradation
+  path can leave some criteria unscored while others succeed.
+- **Per-criterion score with cited span and anchor justification.** Read
+  straight from `decision_scores` — the same verified `evidence_spans` and
+  `anchor_justification` Stage 4 persisted, never re-derived or re-worded.
+- **Decision latency per DP.** From `decision_responses.latency_ms`
+  (`submitted_at - started_at`, computed server-side in `src/lib/decision.ts`
+  at submission time). A DP never reached shows `not_started`, not a blank
+  latency.
+- **Departments contacted vs not contacted.** Every department in the
+  scenario, cross-referenced against whether the learner ever sent it a
+  message (`getAllMessages`) — independent of whether anything was actually
+  disclosed there.
+- **Decision-critical information never obtained.** `information_items`
+  flagged `decision_critical: true` that never appear as `disclosed: true` in
+  the disclosure log — rendered with the item's actual content and its
+  `disclosure_condition` (what needed to be asked), since revealing what was
+  missed and how it could have been obtained is the point of a debrief, not
+  a violation of "departments never volunteer" (that constraint governs the
+  live simulation, not the after-action review of it).
+- **Exportable to a local file.** `GET /api/session/:id/aar/export`
+  ([`src/lib/aar-export.ts`](src/lib/aar-export.ts)) renders the same
+  `AarView` as Markdown and streams it with
+  `Content-Disposition: attachment` — the browser saves it wherever local
+  downloads go. Nothing is uploaded or stored anywhere but this server
+  (README rule 6). Proven live: full DP-01→DP-02→DP-03→resolution run over
+  HTTP, `GET .../aar` returns the five sections above reflecting real
+  persisted state, and `GET .../aar/export` returns `200` with a
+  `.md` attachment header and matching content.
+
 ## Design constraints honoured (from `goshawk-core/README.md`)
 
 1. **No multiple choice, ever.** `interaction_mode` is `free_text_rationale`.
@@ -271,8 +316,8 @@ Built one stage at a time, each with its own definition-of-done:
 - **Stage 1 — Session and clock.** ✅
 - **Stage 2 — Department agents and comms.** ✅
 - **Stage 3 — Decision points.** ✅
-- **Stage 4 — Scorer.** ✅ (this commit)
-- Stage 5 — AAR sheet
+- **Stage 4 — Scorer.** ✅
+- **Stage 5 — AAR sheet.** ✅ (this commit)
 
 ---
 

@@ -17,7 +17,8 @@
     "test:comms": "node --import tsx --test tests/comms.test.ts",
     "test:decision": "node --import tsx --test tests/decision.test.ts",
     "test:scorer": "node --import tsx --test tests/scorer.test.ts",
-    "test": "npm run test:loader && npm run test:session && npm run test:comms && npm run test:decision && npm run test:scorer"
+    "test:aar": "node --import tsx --test tests/aar.test.ts",
+    "test": "npm run test:loader && npm run test:session && npm run test:comms && npm run test:decision && npm run test:scorer && npm run test:aar"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.70.0",

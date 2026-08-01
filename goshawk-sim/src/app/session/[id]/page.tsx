@@ -63,7 +63,17 @@ export default async function SessionPage({
             Session {session.id}
           </h1>
         </div>
-        <StatusBadge status={session.status} />
+        <div className="flex items-center gap-3">
+          {session.status === "completed" && (
+            <Link
+              href={`/session/${encodeURIComponent(session.id)}/aar`}
+              className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+            >
+              View AAR
+            </Link>
+          )}
+          <StatusBadge status={session.status} />
+        </div>
       </div>
 
       <section className="rounded-lg border border-slate-200 bg-white p-6">
